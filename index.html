@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>山野标尺 · 越野赛等强配速与完赛时间计算器 | 智小体</title>
+<meta name="description" content="免费越野跑工具：输入比赛距离、爬升和你的路跑成绩，本地计算等强配速、预计完赛区间与关门余量。无需登录，数据不出手机。">
+<style>
+  :root {
+    --ink: #14201B;
+    --ink-soft: #3D4F46;
+    --paper: #F3EFE6;
+    --card: #FBF9F4;
+    --line: #D5CEBF;
+    --accent: #E14D1F;
+    --accent-soft: #FBE7DF;
+    --moss: #2C4A3B;
+    --ok: #2E6B4E;
+    --warn: #B3261E;
+    --mono: "SF Mono", "JetBrains Mono", "Menlo", "Consolas", monospace;
+    --serif: "Noto Serif SC", "Songti SC", "STSong", "SimSun", serif;
+    --sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background-color: var(--paper);
+    color: var(--ink);
+    font-family: var(--sans);
+    line-height: 1.65;
+    min-height: 100vh;
+    position: relative;
+    overflow-x: hidden;
+  }
+  /* 等高线背景 */
+  .topo-bg {
+    position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0.14;
+  }
+  .wrap {
+    position: relative; z-index: 1;
+    max-width: 1040px; margin: 0 auto; padding: 36px 20px 60px;
+  }
+  /* 顶部仪表条 */
+  .masthead {
+    display: flex; justify-content: space-between; align-items: center;
+    border-bottom: 2px solid var(--ink); padding-bottom: 12px; margin-bottom: 28px;
+    font-family: var(--mono); font-size: 12px; letter-spacing: 0.08em;
+  }
+  .brand { font-weight: 700; display: flex; align-items: center; gap: 10px; }
+  .brand-mark {
+    width: 22px; height: 22px; background: var(--accent); color: #fff;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 700;
+  }
+  .badge-local {
+    border: 1px solid var(--ink-soft); padding: 3px 10px; border-radius: 999px;
+    color: var(--ink-soft); background: rgba(251,249,244,0.8);
+  }
+  /* 标题区 */
+  .hero { margin-bottom: 30px; }
+  .hero-kicker {
+    font-family: var(--mono); font-size: 13px; color: var(--accent);
+    font-weight: 700; letter-spacing: 0.12em; margin-bottom: 8px;
+  }
+  h1 {
+    font-family: var(--serif); font-size: clamp(28px, 5vw, 44px);
+    line-height: 1.2; font-weight: 900; letter-spacing: -0.01em; margin-bottom: 12px;
+  }
+  .hero p { color: var(--ink-soft); font-size: 15px; max-width: 680px; }
+  /* 双栏布局 */
+  .grid {
+    display: grid; grid-template-columns: 1fr 1.05fr; gap: 26px; align-items: start;
+  }
+  @media (max-width: 780px) { .grid { grid-template-columns: 1fr; } }
+  .panel {
+    background: var(--card); border: 1.5px solid var(--ink);
+    box-shadow: 6px 6px 0 rgba(20,32,27,0.12);
+    padding: 24px;
+  }
+  .panel-title {
+    font-family: var(--serif); font-size: 19px; font-weight: 700;
+    display: flex; align-items: baseline; gap: 10px;
+    border-bottom: 1px solid var(--line); padding-bottom: 12px; margin-bottom: 18px;
+  }
+  .step-num { font-family: var(--mono); font-size: 13px; color: var(--accent); font-weight: 700; }
+  .field { margin-bottom: 16px; }
+  .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: var(--ink-soft); }
+  label .hint { font-weight: 400; font-size: 11px; color: #7A847E; margin-left: 4px; }
+  input, select {
+    width: 100%; padding: 11px 12px; font-size: 16px; font-family: var(--mono);
+    background: #fff; border: 1px solid var(--line); color: var(--ink);
+    border-radius: 2px; transition: border-color .15s, box-shadow .15s;
+  }
+  input:focus, select:focus {
+    outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  .unit-group { position: relative; }
+  .unit-group span {
+    position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+    font-size: 12px; color: #7A847E; font-family: var(--sans); pointer-events: none;
+  }
+  .btn-calc {
+    width: 100%; margin-top: 8px; padding: 15px;
+    background: var(--ink); color: #fff; border: none; cursor: pointer;
+    font-size: 16px; font-weight: 700; letter-spacing: 0.06em;
+    display: flex; justify-content: space-between; align-items: center;
+    transition: background .15s, transform .1s;
+  }
+  .btn-calc:hover { background: var(--accent); }
+  .btn-calc:active { transform: translateY(1px); }
+  /* 结果区 */
+  .result-head {
+    display: flex; justify-content: space-between; align-items: center;
+    font-family: var(--mono); font-size: 12px; color: var(--ink-soft); margin-bottom: 14px;
+  }
+  .big-pace {
+    display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px;
+  }
+  .big-pace .val {
+    font-family: var(--mono); font-size: 54px; font-weight: 700; line-height: 1;
+    color: var(--ink); letter-spacing: -0.04em;
+  }
+  .big-pace .unit { font-size: 14px; color: var(--ink-soft); font-weight: 600; }
+  .eq-note { font-size: 12px; color: var(--ink-soft); margin-bottom: 18px; }
+  .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+  .stat {
+    border-top: 2px solid var(--ink); padding-top: 10px;
+  }
+  .stat .k { font-size: 12px; color: var(--ink-soft); margin-bottom: 4px; }
+  .stat .v { font-family: var(--mono); font-size: 21px; font-weight: 700; }
+  .stat .sub { font-size: 11px; color: #7A847E; margin-top: 2px; }
+  .cutoff-bar {
+    padding: 10px 12px; font-size: 13px; margin-bottom: 16px;
+    border-left: 4px solid var(--ok); background: #EDF4EF; color: var(--ok); display: none;
+  }
+  .cutoff-bar.warn { border-left-color: var(--warn); background: #FBEAE8; color: var(--warn); display: block; }
+  .cutoff-bar.ok { display: block; }
+  /* 分段口诀 */
+  .segments { border-top: 1px dashed var(--line); padding-top: 14px; }
+  .segments h3 { font-size: 13px; font-weight: 700; margin-bottom: 10px; font-family: var(--mono); letter-spacing: 0.05em; }
+  .seg-item { display: grid; grid-template-columns: 86px 1fr; gap: 10px; font-size: 13px; margin-bottom: 8px; }
+  .seg-item .tag {
+    font-family: var(--mono); font-size: 11px; font-weight: 700;
+    background: var(--moss); color: #fff; padding: 2px 6px; height: fit-content; text-align: center;
+  }
+  .seg-item:nth-child(3) .tag { background: #6B5B3E; }
+  .seg-item:nth-child(4) .tag { background: var(--accent); }
+  /* 准备度提示条 */
+  .readiness {
+    margin-top: 16px; padding: 12px 14px; background: var(--paper);
+    border: 1px dashed var(--ink-soft); font-size: 13px;
+  }
+  .readiness strong { color: var(--accent); }
+  /* 钩子区（唯一 CTA） */
+  .hook {
+    margin-top: 32px; background: var(--ink); color: var(--paper);
+    padding: 28px; position: relative; overflow: hidden;
+  }
+  .hook-inner { position: relative; z-index: 2; max-width: 720px; }
+  .hook-kicker { font-family: var(--mono); font-size: 12px; color: #F39A7E; letter-spacing: 0.1em; margin-bottom: 8px; }
+  .hook h2 { font-family: var(--serif); font-size: 24px; margin-bottom: 10px; line-height: 1.35; }
+  .hook p { font-size: 14px; color: #C8D1CB; margin-bottom: 16px; }
+  .hook-btn {
+    display: inline-block; background: var(--accent); color: #fff; text-decoration: none;
+    padding: 12px 22px; font-weight: 700; font-size: 15px; border: none; cursor: pointer;
+  }
+  .hook-detail {
+    display: none; margin-top: 18px; padding-top: 16px; border-top: 1px solid #33443B;
+    font-size: 13px; color: #D5DDD7;
+  }
+  .hook-detail.show { display: block; }
+  .hook-detail ol { padding-left: 20px; margin-top: 6px; }
+  .hook-detail li { margin-bottom: 4px; }
+  .free-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 4px; }
+  .free-btn-ghost { display: inline-block; background: transparent; color: #F5F1E8; border: 1px solid #6E8276; padding: 12px 18px; font-weight: 600; font-size: 14px; cursor: pointer; border-radius: 4px; }
+  .result-card-box { background: #1B2A23; border: 1px solid #3A4D42; border-radius: 6px; padding: 14px; font-family: var(--mono); font-size: 13px; white-space: pre-wrap; line-height: 1.65; color: #E8EFE9; margin: 12px 0; word-break: break-word; }
+  .fb-label { display: block; font-size: 13px; color: #C8D1CB; margin: 12px 0 6px; font-weight: 600; }
+  .fb-input, .fb-textarea { width: 100%; box-sizing: border-box; background: #FFFFFF; color: #1B2A23; border: 1px solid #B8C4BC; border-radius: 6px; padding: 11px 12px; font-size: 16px; font-family: var(--sans); line-height: 1.45; }
+  .fb-textarea { min-height: 92px; resize: vertical; }
+  .fb-status { margin-top: 10px; font-size: 13px; min-height: 20px; color: #9CE2B5; }
+  footer {
+    margin-top: 26px; font-size: 12px; color: var(--ink-soft);
+    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;
+    font-family: var(--mono);
+  }
+  .disclaimer { margin-top: 12px; font-size: 11px; color: #7A847E; font-family: var(--sans); line-height: 1.6; }
+</style>
+</head>
+<body>
+<svg class="topo-bg" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <pattern id="topo" width="400" height="400" patternUnits="userSpaceOnUse">
+      <g fill="none" stroke="#2C4A3B" stroke-width="1.2">
+        <path d="M-50,200 C50,80 180,60 250,140 C330,230 280,340 150,360 C20,380 -120,320 -50,200 Z"/>
+        <path d="M-20,210 C60,110 170,100 230,160 C290,225 250,310 150,330 C50,350 -80,300 -20,210 Z"/>
+        <path d="M10,215 C70,140 160,135 205,180 C250,225 220,285 145,300 C70,315 -40,280 10,215 Z"/>
+        <path d="M45,220 C85,170 150,165 180,195 C210,225 190,265 140,275 C90,285 5,260 45,220 Z"/>
+        <path d="M250,40 C320,-20 430,20 450,100 C470,180 380,230 300,190 C220,150 180,100 250,40 Z"/>
+        <path d="M280,60 C330,15 410,45 425,105 C440,165 370,200 310,170 C250,140 230,105 280,60 Z"/>
+      </g>
+    </pattern>
+  </defs>
+  <rect width="100%" height="100%" fill="url(#topo)"/>
+</svg>
+
+<div class="wrap">
+  <div class="masthead">
+    <div class="brand"><span class="brand-mark">山</span> 山野标尺 · TRAIL PACE GAUGE</div>
+    <div class="badge-local">本地计算 · 不上传数据</div>
+  </div>
+
+  <header class="hero">
+    <div class="hero-kicker">FREE MICRO-TOOL · FT-01</div>
+    <h1>这场越野赛，<br>我该跑什么配速？</h1>
+    <p>爬升 100 米，约等于多跑 1 公里平路。输入比赛数据和你的路跑锚点，30 秒算出<strong>等强配速、完赛时间区间与关门余量</strong>——不靠感觉，不盲目跟跑。</p>
+  </header>
+
+  <div class="grid">
+    <!-- 输入面板 -->
+    <section class="panel" aria-label="输入参数">
+      <div class="panel-title"><span class="step-num">01</span> 你的目标比赛</div>
+      <div class="field-row">
+        <div class="field">
+          <label for="dist">比赛距离</label>
+          <div class="unit-group"><input id="dist" type="number" value="100" min="1" step="0.1"><span>km</span></div>
+        </div>
+        <div class="field">
+          <label for="climb">累计爬升</label>
+          <div class="unit-group"><input id="climb" type="number" value="4000" min="0" step="50"><span>m</span></div>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="cutoff">关门时间<span class="hint">选填</span></label>
+          <div class="unit-group"><input id="cutoff" type="number" value="26" min="0" step="0.5"><span>小时</span></div>
+        </div>
+        <div class="field">
+          <label for="terrain">赛道难度</label>
+          <select id="terrain">
+            <option value="1.00">简单（防火道/公路为主）</option>
+            <option value="1.08" selected>常规（成熟山径+台阶）</option>
+            <option value="1.16">困难（陡坡/乱石/泥泞技术路段）</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="panel-title" style="margin-top:24px;"><span class="step-num">02</span> 你的路跑能力锚点</div>
+      <div class="field-row">
+        <div class="field">
+          <label for="anchorType">近期最好成绩项目</label>
+          <select id="anchorType">
+            <option value="10">10 公里</option>
+            <option value="21.0975">半程马拉松</option>
+            <option value="42.195" selected>全程马拉松</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="anchorTime">完赛成绩<span class="hint">时:分:秒</span></label>
+          <input id="anchorTime" type="text" value="4:00:00" placeholder="如 4:00:00 或 50:30">
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="effort">你的备赛投入度<span class="hint">决定有氧配速折扣</span></label>
+          <select id="effort">
+            <option value="1.22">稳健完赛型（跑量一般，以走完/慢跑为主）</option>
+            <option value="1.18" selected>规律训练型（周跑量 30~50km）</option>
+            <option value="1.14">扎实备战型（周跑量 50km+，有爬升训练）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="stops">预计补给站总停留<span class="hint">每 10km 约 3 分钟</span></label>
+          <div class="unit-group"><input id="stops" type="number" value="30" min="0" step="5"><span>分钟</span></div>
+        </div>
+      </div>
+
+      <button class="btn-calc" id="btnCalc" type="button">
+        <span>计算我的山野配速</span><span>→</span>
+      </button>
+    </section>
+
+    <!-- 结果面板 -->
+    <section class="panel" aria-live="polite">
+      <div class="result-head"><span>ESTIMATED OUTPUT</span><span id="eqDist">等强距离 140.0 km</span></div>
+      <div class="big-pace">
+        <span class="val" id="paceVal">7'28"</span>
+        <span class="unit">/ 等强公里</span>
+      </div>
+      <div class="eq-note" id="eqNote">等强配速 = 平路同等有氧体感每公里用时（含爬升折算）</div>
+
+      <div class="stat-grid">
+        <div class="stat">
+          <div class="k">预计完赛区间</div>
+          <div class="v" id="finishRange">16:43 ~ 18:48</div>
+          <div class="sub" id="finishMid">基准约 17:25（含停留 30′）</div>
+        </div>
+        <div class="stat">
+          <div class="k">纯移动均配</div>
+          <div class="v" id="movingPace">10'09"</div>
+          <div class="sub">按实际赛道公里计</div>
+        </div>
+      </div>
+
+      <div class="cutoff-bar" id="cutoffBar"></div>
+
+      <div class="segments">
+        <h3>// 赛道三段执行口诀</h3>
+        <div class="seg-item"><span class="tag">平路 &lt;5%</span><span>放松跑，能完整说话；前 60 分钟刻意压住速度。</span></div>
+        <div class="seg-item"><span class="tag">缓坡 5~12%</span><span>小步幅颠跑或快走交替，重心前移，不喘爆。</span></div>
+        <div class="seg-item"><span class="tag">陡坡 &gt;12%</span><span>果断快走/用登山杖，看 10 米内落脚点，不跟大神跑坡。</span></div>
+      </div>
+
+      <div class="readiness" id="readinessBox">
+        <strong>备赛准备度提示：</strong>赛前 4~6 周，建议你的<strong>峰值周跑量 ≥ 35 km</strong>、<strong>单周爬升 ≥ 1,600 m</strong>，并至少完成 1 次 <strong>30 km / +1,200 m</strong> 的长距离越野。
+      </div>
+    </section>
+  </div>
+
+  <!-- 纯免费承接区（永久免费引流款） -->
+  <section class="hook">
+    <div class="hook-inner">
+      <div class="hook-kicker">FREE TOOL · 永久免费 · 直接打开就能用</div>
+      <h2>免费拿走你的配速结果，用完欢迎留句话。</h2>
+      <p>这个工具<strong>完全免费</strong>，没有任何付费环节，也不用留任何个人信息。点下方一键复制你的专属计算结果；有任何疑问、建议或想聊备赛，直接在下面留一句话，作者本人实时收到。</p>
+      <div class="free-actions">
+        <button class="hook-btn" id="copyResultBtn" type="button">一键复制我的计算结果</button>
+        <button class="free-btn-ghost" id="hookBtn" type="button">查看结果单 / 写免费反馈</button>
+      </div>
+      <div class="hook-detail" id="hookDetail">
+        <div class="fb-label">你的专属结果单（已可复制）</div>
+        <pre class="result-card-box" id="resultCardText"></pre>
+        <form id="fbForm">
+          <label class="fb-label" for="fbGoal">你在准备哪场比赛 / 目标距离爬升（可不填）</label>
+          <input class="fb-input" id="fbGoal" type="text" maxlength="80" placeholder="例：明年5月百公里越野，想安全完赛">
+          <label class="fb-label" for="fbText">使用感受或建议（必填，最多 300 字）</label>
+          <textarea class="fb-textarea" id="fbText" maxlength="300" placeholder="比如：下坡配速建议对我很有用，想再加一个补给热量计算……"></textarea>
+          <div style="position:absolute;left:-9999px;top:-9999px;height:1px;overflow:hidden;" aria-hidden="true">
+            <label>请勿填写<input type="text" id="fbCompany" tabindex="-1" autocomplete="off"></label>
+          </div>
+          <p style="margin-top:12px;margin-bottom:0"><button class="hook-btn" id="fbSubmitBtn" type="submit">提交免费反馈（直达作者）</button></p>
+          <div class="fb-status" id="fbStatus"></div>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <span>智小体 · BookLibrary 书库交叉实证 × 等强配速模型</span>
+    <span>v0.2-free · 永久免费版</span>
+  </footer>
+  <div class="disclaimer">
+    口径说明：等强距离 = 距离(km) + 累计爬升(m)/100；路跑成绩按 Riegel 指数 1.06 外推全马配速，再按备赛投入度（×1.14~1.22）折算轻松有氧耐力配速，最后乘以赛道难度系数。本结果为训练参考估算，实际受天气、海拔、睡眠与补给影响；本工具仅用于运动表现管理，不构成医疗诊断，有基础疾病或 PAR-Q+ 阳性者请先咨询医生。
+  </div>
+</div>
+
+<script>
+(function () {
+  function parseTime(str) {
+    if (!str) return null;
+    var parts = str.trim().split(":").map(Number);
+    if (parts.some(isNaN)) return null;
+    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    if (parts.length === 2) return parts[0] * 60 + parts[1];
+    if (parts.length === 1) return parts[0] * 60;
+    return null;
+  }
+  function fmtHMS(totalMin) {
+    var s = Math.round(totalMin * 60);
+    var h = Math.floor(s / 3600);
+    var m = Math.floor((s % 3600) / 60);
+    var sec = s % 60;
+    return h + ":" + String(m).padStart(2, "0") + ":" + String(sec).padStart(2, "0");
+  }
+  function fmtShortH(totalMin) {
+    var h = Math.floor(totalMin / 60);
+    var m = Math.round(totalMin % 60);
+    if (m === 60) { h += 1; m = 0; }
+    return h + ":" + String(m).padStart(2, "0");
+  }
+  function fmtPace(minPerKm) {
+    var m = Math.floor(minPerKm);
+    var s = Math.round((minPerKm - m) * 60);
+    if (s === 60) { m += 1; s = 0; }
+    return m + "'" + String(s).padStart(2, "0") + "\"";
+  }
+
+  function calc() {
+    var D = parseFloat(document.getElementById("dist").value) || 0;
+    var U = parseFloat(document.getElementById("climb").value) || 0;
+    var cutoffH = parseFloat(document.getElementById("cutoff").value) || 0;
+    var terrain = parseFloat(document.getElementById("terrain").value) || 1.08;
+    var anchorKm = parseFloat(document.getElementById("anchorType").value) || 42.195;
+    var anchorSec = parseTime(document.getElementById("anchorTime").value);
+    var stopsMin = parseFloat(document.getElementById("stops").value) || 0;
+
+    if (D <= 0 || !anchorSec || anchorSec <= 0) {
+      alert("请填写有效的比赛距离和路跑成绩（如 4:00:00）");
+      return;
+    }
+
+    // 1. 等强距离：爬升 100m ≈ 1km 平路
+    var eqKm = D + U / 100.0;
+    // 2. Riegel 外推路跑全马比赛配速（指数 1.06），再按投入度折算「轻松有氧耐力配速」
+    //    注意：全马比赛配速是全力跑，不能直接用于 100km 超马，否则完赛时间严重偏乐观！
+    var effort = parseFloat(document.getElementById("effort").value) || 1.18;
+    var marathonSec = anchorSec * Math.pow(42.195 / anchorKm, 1.06);
+    var racePaceMin = (marathonSec / 60.0) / 42.195;
+    var aerobicPaceMin = racePaceMin * effort;
+    // 3. 等强移动时间 = 等强距离 × 轻松有氧配速 × 赛道难度系数
+    var movingMin = eqKm * aerobicPaceMin * terrain;
+    var totalMin = movingMin + stopsMin;
+    // 区间：状态好 -4% ~ 状态差/技术消耗/天气 +8%
+    var lowMin = totalMin * 0.96;
+    var highMin = totalMin * 1.08;
+
+    var eqPace = totalMin / eqKm;
+    var realMovingPace = movingMin / D;
+
+    document.getElementById("eqDist").textContent = "等强距离 " + eqKm.toFixed(1) + " km";
+    document.getElementById("paceVal").textContent = fmtPace(eqPace);
+    document.getElementById("eqNote").textContent =
+      "按你的路跑全马配速 " + fmtPace(racePaceMin) + "/km × " + effort.toFixed(2) +
+      " 折算轻松有氧基准 " + fmtPace(aerobicPaceMin) + "/km 计算";
+    document.getElementById("finishRange").textContent = fmtShortH(lowMin) + " ~ " + fmtShortH(highMin);
+    document.getElementById("finishMid").textContent = "基准约 " + fmtHMS(totalMin) + "（含停留 " + stopsMin + "′）";
+    document.getElementById("movingPace").textContent = fmtPace(realMovingPace);
+
+    var cutoffBar = document.getElementById("cutoffBar");
+    if (cutoffH > 0) {
+      var marginMin = cutoffH * 60 - highMin;
+      if (marginMin >= 0) {
+        cutoffBar.className = "cutoff-bar ok";
+        cutoffBar.textContent = "✓ 按保守上限估算，距离 " + cutoffH + "h 关门还有约 " + Math.round(marginMin) + " 分钟余量（仍须预留天气与排队缓冲）。";
+      } else {
+        cutoffBar.className = "cutoff-bar warn";
+        cutoffBar.textContent = "⚠ 关门预警：保守估算超出关门约 " + Math.abs(Math.round(marginMin)) + " 分钟！建议优先练爬升耐力，或先选低爬升组别。";
+      }
+    } else {
+      cutoffBar.className = "cutoff-bar";
+      cutoffBar.textContent = "";
+    }
+
+    var recWeeklyKm = Math.max(30, Math.round(eqKm * 0.26));
+    var recWeeklyClimb = Math.round((U * 0.42) / 50) * 50;
+    var recLongKm = Math.max(20, Math.round(D * 0.32));
+    var recLongClimb = Math.round((U * 0.32) / 50) * 50;
+    document.getElementById("readinessBox").innerHTML =
+      "<strong>备赛准备度提示：</strong>赛前 4~6 周，建议你的<strong>峰值周跑量 ≥ " + recWeeklyKm + " km</strong>、<strong>单周爬升 ≥ " + recWeeklyClimb.toLocaleString() + " m</strong>，并至少完成 1 次 <strong>" + recLongKm + " km / +" + recLongClimb.toLocaleString() + " m</strong> 的长距离越野。";
+  }
+
+  var lastSummary = "";
+  var qs = new URLSearchParams(location.search);
+  var utm = qs.get("utm_source") || "direct";
+  var sid = sessionStorage.getItem("ft01_sid") || ("s" + Math.random().toString(36).slice(2, 12));
+  sessionStorage.setItem("ft01_sid", sid);
+  var FT01_API = "https://stegosaur-scribing-affiliate.ngrok-free.dev";
+  function beacon(ev) {
+    try {
+      var body = JSON.stringify({ event: ev, sid: sid, utm: utm });
+      fetch(FT01_API + "/tools/beacon", { method: "POST", body: body, headers: { "Content-Type": "text/plain;charset=UTF-8" }, keepalive: true, mode: "cors" }).catch(function () {});
+    } catch (e) {}
+  }
+  beacon("page_view");
+
+  function buildResultText() {
+    var d = document.getElementById("dist").value.trim();
+    var u = document.getElementById("climb").value.trim();
+    var p = document.getElementById("anchorTime").value.trim();
+    var fr = (document.getElementById("finishRange") || {}).textContent || "";
+    var fm = ((document.getElementById("finishMid") || {}).textContent || "").replace(/^基准约\s*/, "");
+    var mp = (document.getElementById("movingPace") || {}).textContent || "";
+    var rd = (document.getElementById("readinessBox") || {}).innerText || "";
+    rd = rd.replace(/^备赛准备度提示：/, "");
+    lastSummary = d + "km / +" + u + "m，路跑 " + p + " → " + fr;
+    return [
+      "【我的越野配速参考 · 山野标尺】",
+      "比赛：" + d + " km，爬升 +" + u + " m｜路跑参考成绩：" + p,
+      "预计完赛区间：" + fr,
+      "基准完赛：" + fm,
+      "平均移动配速：" + mp,
+      "备赛提示：" + rd,
+      "（免费估算工具生成，训练参考非医疗建议）"
+    ].join("\n");
+  }
+  function refreshCard() {
+    var el = document.getElementById("resultCardText");
+    if (el) el.textContent = buildResultText();
+  }
+  document.getElementById("btnCalc").addEventListener("click", function () {
+    calc();
+    beacon("calc");
+    refreshCard();
+  });
+  document.getElementById("hookBtn").addEventListener("click", function () {
+    refreshCard();
+    document.getElementById("hookDetail").classList.toggle("show");
+    beacon("hook_click");
+  });
+  function fallbackCopy(txt, cb) {
+    var ta = document.createElement("textarea");
+    ta.value = txt;
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand("copy"); } catch (e) {}
+    document.body.removeChild(ta);
+    cb();
+  }
+  document.getElementById("copyResultBtn").addEventListener("click", function () {
+    refreshCard();
+    var txt = buildResultText();
+    var btn = document.getElementById("copyResultBtn");
+    function done() {
+      btn.textContent = "已复制 ✓ 粘贴到小红书就能发";
+      setTimeout(function () { btn.textContent = "一键复制我的计算结果"; }, 2600);
+      beacon("free_copy");
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(done).catch(function () { fallbackCopy(txt, done); });
+    } else {
+      fallbackCopy(txt, done);
+    }
+  });
+  document.getElementById("fbForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var txtEl = document.getElementById("fbText");
+    var goalEl = document.getElementById("fbGoal");
+    var stEl = document.getElementById("fbStatus");
+    var btn = document.getElementById("fbSubmitBtn");
+    var text = txtEl.value.trim();
+    if (text.length < 2) { stEl.textContent = "请至少写 2 个字再提交～"; return; }
+    btn.disabled = true;
+    stEl.textContent = "正在提交…";
+    fetch(FT01_API + "/tools/feedback", {
+      method: "POST", headers: { "Content-Type": "text/plain;charset=UTF-8" }, mode: "cors",
+      body: JSON.stringify({ goal: goalEl.value, text: text, calc_summary: lastSummary || buildResultText().split("\n")[2], utm: utm, sid: sid, company: document.getElementById("fbCompany").value })
+    }).then(function (r) { return r.json().then(function (j) { return { status: r.status, body: j }; }); })
+      .then(function (res) {
+        if (res.status === 200 && res.body && res.body.ok) {
+          txtEl.value = ""; goalEl.value = "";
+          stEl.textContent = "✓ 已收到！作者本人实时收到了你的反馈，谢谢你～";
+          beacon("feedback_submit");
+        } else {
+          stEl.textContent = (res.body && res.body.msg) ? res.body.msg : "暂时没提交成功，请稍后再试一次";
+        }
+      }).catch(function () {
+        stEl.textContent = "网络有点小状况，请稍后再点一次提交";
+      }).then(function () { btn.disabled = false; });
+  });
+  calc();
+  refreshCard();
+})();
+</script>
+</body>
+</html>
